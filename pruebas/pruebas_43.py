@@ -19,7 +19,11 @@ import websockets
 
 BASE = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "http://localhost:8001"
 ADMIN = (sys.argv[2], sys.argv[3]) if len(sys.argv) > 3 else None
-CTX = ssl.create_default_context()
+try:
+    import certifi
+    CTX = ssl.create_default_context(cafile=certifi.where())
+except ImportError:
+    CTX = ssl.create_default_context()
 resultados = []
 
 
