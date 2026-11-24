@@ -168,3 +168,84 @@ cd C:\vehiculo_iot_control; git pull                                            
 ```
 
 La carpeta se puede cambiar con la variable `PLATAFORMA_DIR`; si no existe, `/plataforma` simplemente no se publica.
+
+---
+
+## Práctica 4.3 · ADMINISTRACIÓN comercial (roles, unidades, demos, invitados)
+
+Ampliación **incremental** del mismo backend: las 6 tablas y los 21 SP originales no se modifican; se agregan tablas
+que los extienden 1:1, autenticación por token y autorización **por unidad** en REST y WSS.
+
+### Roles
+
+| Rol | Quién es | Qué puede hacer |
+|---|---|---|
+| ADMIN | La empresa | Modelos, capacidades, unidades (alta, edición, baja lógica), clientes, asignaciones, DEMO de fábrica, auditoría. Opera solo inventario **no vendido**; una unidad vendida solo con soporte autorizado por el comprador. |
+| USUARIO | Comprador | Solo sus unidades: control, monitoreo, historial, DEMO privadas y consentimiento de soporte. |
+| INVITADO | Prospecto (sin cuenta) | Catálogo público y una prueba de 5 min, exclusiva, sobre una unidad de EXHIBICIÓN con comandos reducidos. |
+| SERVICIO | `X-API-Key` del servidor | ESP32, Thunder Client y panel 4.1. **Nunca** va en el frontend público. |
+
+### Modelo entidad-relación (tablas nuevas en negritas)
+
+```mermaid
+erDiagram
+  vehiculos ||--o{ comandos : tiene
+  vehiculos ||--|| estado_vehiculo : estado
+  vehiculos ||--o{ historial_comandos : historial
+  vehiculos ||--o{ demos : tiene
+  demos ||--o{ demo_movimientos : pasos
+  MODELOS ||--o{ MODELO_CAPACIDADES : soporta
+  MODELOS ||--o{ UNIDADES : clasifica
+  vehiculos ||--|| UNIDADES : "es (1:1)"
+  USUARIOS ||--o{ UNIDADES : "propietario"
+  UNIDADES ||--o{ ASIGNACIONES : "historial de propiedad"
+  USUARIOS ||--o{ ASIGNACIONES : recibe
+  demos ||--|| DEMO_PROPIEDAD : "FABRICA/PRIVADA"
+  USUARIOS ||--o{ SESIONES : abre
+  SESIONES ||--o{ RESERVAS_INVITADO : reserva
+  vehiculos ||--o{ RESERVAS_INVITADO : reservada
+  USUARIOS ||--o{ AUDITORIA : actor
+```
+
+- `unidades.id_vehiculo` = PK y FK a `vehiculos`: el ID que usan CONTROL y MONITOREO no cambia; `numero_serie` es el identificador comercial único y `id_modelo` nunca se mezcla con él.
+- Baja **lógica** (`estado_comercial = INACTIVA` + `vehiculos.activo = 0`). La FK sin cascada de `unidades` impide además borrar físicamente un vehículo con historial.
+- `demo_propiedad` usa `ON DELETE CASCADE` porque `sp_eliminar_demo` sigue siendo quien borra la DEMO.
+
+### Migraciones (`migraciones/`)
+
+| Archivo | Qué hace |
+|---|---|
+| `V001__administracion_up.sql` | `CREATE TABLE IF NOT EXISTS` de las 10 tablas nuevas (PK, FK, UNIQUE, índices, CHECK). |
+| `V002__datos_iniciales_up.sql` | `INSERT IGNORE`: un modelo por cada `vehiculos.modelo`, una unidad por vehículo (el 1 queda en EXHIBICIÓN), capacidades desde los comandos reales y las DEMO existentes como FÁBRICA. |
+| `V001_V002__down.sql` | Reversión: quita solo las tablas nuevas (para la copia de prueba o una emergencia). |
+| `verificar.sql` | 7 comprobaciones de integridad (todas deben dar 0). |
+| `migrar.py` | Respaldo lógico verificado → prueba en copia aislada → aplicación → conteos antes/después → cuentas iniciales. |
+
+MySQL hace **commit implícito** en DDL: no se confía en ROLLBACK. Por eso hay respaldo previo, scripts idempotentes y reversión manual.
+
+### Endpoints nuevos y modificados
+
+| Ruta | Estado |
+|---|---|
+| `POST /auth/login` · `POST /auth/logout` · `GET /auth/yo` | Nuevo |
+| `GET /admin/resumen` · `/admin/modelos[/{id}[/capacidades]]` · `/admin/unidades[/{id}[/asignacion]]` · `/admin/clientes[/{id}[/password]]` · `/admin/auditoria` | Nuevo (solo ADMIN, paginación y filtros) |
+| `GET /publico/catalogo` · `POST/GET/DELETE /publico/prueba` · `PUT /mis/vehiculos/{id}/soporte` | Nuevo |
+| `PUT /vehiculos/{id}/demos/{id_demo}/pasos` | Nuevo (editor: guarda la secuencia completa en una transacción) |
+| Las 28 rutas de 4.1/4.2 | Mismas rutas y respuestas; ahora exigen token y permiso sobre la unidad. `GET /vehiculos` devuelve solo lo visible para el actor. |
+| `wss://…/ws/vehiculos/{id}?token=` | Autoriza el canal; cierra con 4401/4403 y emite `acceso_revocado` / `prueba_finalizada`. |
+
+Códigos: 401 sin sesión · 403 sin permiso (rol, unidad ajena, comando no habilitado) · 404 no existe o DEMO privada ajena · 409 duplicado, unidad ocupada por otra persona, DEMO en curso o reserva de invitado · 422 formato · 429 demasiados intentos.
+
+### Variables de entorno (solo nombres)
+
+`DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`, `API_KEY`, `CORS_ORIGENES`, `PLATAFORMA_DIR`, `WS_DISPOSITIVO_SIN_CLAVE` (1 = el ESP32 puede escuchar sin clave; poner 0 cuando el firmware use `?clave=`).
+
+### Pruebas
+
+`python pruebas/pruebas_43.py <URL> <correo_admin> <password_admin>` ejecuta 36 casos (P01–P17 y variantes negativas: 401, 403 por ID ajeno, 409 de exclusividad, revocación al reasignar, demo persistente, invitado exclusivo, auditoría). Resultado en copia local de RDS: **36/36 correctos**.
+
+### Limitaciones conocidas
+
+- Un canal WSS «en línea» confirma el navegador, no el ESP32; la conectividad física aparece como «Sin verificar».
+- El ESP32 actual se conecta sin clave (`WS_DISPOSITIVO_SIN_CLAVE=1`); ese canal solo recibe órdenes y no puede enviar movimientos.
+- Límites de tasa y exclusividad viven en memoria de un solo proceso de uvicorn.

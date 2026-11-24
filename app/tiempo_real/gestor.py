@@ -14,16 +14,35 @@ class GestorWebSocket:
 
     def __init__(self) -> None:
         self._clientes: dict[int, set[WebSocket]] = defaultdict(set)
+        self._actores: dict[WebSocket, object] = {}   # 4.3: quién abrió cada conexión (None = dispositivo)
         self._candado = asyncio.Lock()
 
-    async def conectar(self, id_vehiculo: int, ws: WebSocket) -> None:
-        await ws.accept()
+    async def conectar(self, id_vehiculo: int, ws: WebSocket, actor=None, aceptar: bool = True) -> None:
+        if aceptar:
+            await ws.accept()
         async with self._candado:
             self._clientes[id_vehiculo].add(ws)
+            self._actores[ws] = actor
 
     async def desconectar(self, id_vehiculo: int, ws: WebSocket) -> None:
         async with self._candado:
             self._clientes[id_vehiculo].discard(ws)
+            self._actores.pop(ws, None)
+
+    async def expulsar(self, criterio, motivo: str) -> int:
+        """Cierra (código 4403) las conexiones cuyo (id_vehiculo, actor) cumpla el criterio: al revocar
+        una sesión, reasignar o desactivar una unidad, ese canal deja de recibir eventos al instante."""
+        async with self._candado:
+            fuera = [(v, ws) for v, grupo in self._clientes.items() for ws in grupo
+                     if self._actores.get(ws) is not None and criterio(v, self._actores[ws])]
+        for v, ws in fuera:
+            try:
+                await ws.send_json(self.evento("acceso_revocado", v, detalle=motivo))
+                await ws.close(code=4403)
+            except Exception:
+                pass
+            await self.desconectar(v, ws)
+        return len(fuera)
 
     def clientes(self, id_vehiculo: int) -> int:
         return len(self._clientes.get(id_vehiculo, ()))

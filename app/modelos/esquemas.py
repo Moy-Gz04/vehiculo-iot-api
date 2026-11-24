@@ -60,6 +60,7 @@ class Vehiculo(BaseModel):
     microcontrolador: Optional[str] = None
     fecha_registro: Optional[datetime] = None
     activo: bool
+    unidad: Optional[dict] = Field(None, description="4.3: número de serie, estado comercial y modelo de la unidad")
 
 
 class Comando(BaseModel):
@@ -103,6 +104,8 @@ class Demo(BaseModel):
     nombre: str
     descripcion: Optional[str] = None
     activo: bool
+    tipo: Optional[Literal["FABRICA", "PRIVADA"]] = Field(None, description="4.3: DEMO de la empresa o del comprador")
+    editable: Optional[bool] = Field(None, description="4.3: si quien consulta puede modificarla")
 
 
 class MovimientoDemo(BaseModel):

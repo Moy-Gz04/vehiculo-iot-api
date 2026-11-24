@@ -102,6 +102,16 @@ class BaseDatos:
         with self.transaccion() as s:
             return s.llamar(sp, *args)
 
+    def consultar(self, sql: str, *args: Any) -> list[dict]:
+        """Lectura parametrizada en su propia transacción (tablas de administración 4.3)."""
+        with self.transaccion() as s:
+            return s.consultar(sql, *args)
+
+    def ejecutar(self, sql: str, *args: Any) -> int:
+        """Escritura parametrizada en su propia transacción (commit al final)."""
+        with self.transaccion() as s:
+            return s.ejecutar(sql, *args)
+
     def consulta(self, sql: str, *args: Any) -> list[dict]:
         """Consulta de solo lectura para el diagnóstico del portal (metadatos, nunca datos de negocio)."""
         con = self._tomar()
@@ -134,3 +144,16 @@ class Sesion:
             while cur.nextset():
                 pass
             return filas
+
+    # 4.3: SQL parametrizado (%s) para las tablas nuevas de administración. Los valores viajan
+    # enlazados por PyMySQL; los nombres de tablas/columnas son siempre constantes del código.
+    def consultar(self, sql: str, *args: Any) -> list[dict]:
+        with self._con.cursor() as cur:
+            cur.execute(sql, args)
+            return list(cur.fetchall())
+
+    def ejecutar(self, sql: str, *args: Any) -> int:
+        """INSERT/UPDATE/DELETE. Devuelve el id generado (INSERT) o las filas afectadas."""
+        with self._con.cursor() as cur:
+            n = cur.execute(sql, args)
+            return cur.lastrowid or n

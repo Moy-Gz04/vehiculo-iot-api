@@ -12,8 +12,9 @@ de datos `vehiculo_iot` (21 Stored Procedures) y las avisa en tiempo real por **
 
 ### Cómo empezar
 
-1. Presiona **Authorize** (arriba a la derecha) y escribe la clave `X-API-Key` (variable `API_KEY` del archivo `.env`).
-   Se necesita para todo lo que **modifica, elimina o controla** el vehículo; las consultas `GET` son libres.
+1. Ejecuta **`POST /auth/login`** (o `POST /publico/prueba` como Invitado), copia el `token`, presiona **Authorize** y pégalo en **HTTPBearer**.
+   Desde 4.3 TODAS las rutas de vehículos piden sesión y permiso sobre la unidad (rol + propietario/asignación/reserva).
+   La `X-API-Key` queda solo como clave de SERVICIO del servidor (ESP32 y pruebas); nunca se publica en el frontend.
 2. Abre un grupo, elige una operación y presiona **Try it out → Execute**.
 3. Los grupos están en el orden en que normalmente se usan: vehículo → comandos → mover → consultar → DEMO.
 
@@ -38,16 +39,18 @@ Cada mensaje es JSON con `evento`, `id_vehiculo` y `timestamp`:
 | `demo_inicio` · `demo_movimiento` · `demo_fin` | Inicio, cada uno de los N pasos (con `duracion_ms` y `pausa_ms`) y final de una DEMO |
 | `demo_cancelada` · `demo_error` | La DEMO se canceló o falló |
 
-Enviar el texto `ping` responde `pong`.
+Enviar el texto `ping` responde `pong`. Desde 4.3 el canal exige `?token=<token>` (o `?clave=` de servicio) y permiso sobre la unidad; se cierra con 4401 (sin sesión) o 4403 (sin permiso / permiso revocado, evento `acceso_revocado`). Invitados reciben `prueba_finalizada` al terminar su tiempo.
 
 ### Respuestas de error
 
 | Código | Significado |
 |---|---|
 | `400` | Regla de negocio no cumplida (vehículo o comando inactivo, DEMO sin movimientos) |
-| `401` / `403` | Falta la `X-API-Key` / la clave es incorrecta |
+| `401` | Sin sesión, token vencido o revocado |
+| `403` | Con sesión pero sin permiso: rol insuficiente, unidad ajena o comando no habilitado |
+| `429` | Demasiados intentos de login o de pruebas de invitado |
 | `404` | No existe, o no pertenece a ese vehículo |
-| `409` | Duplicado (nombre, código u orden) o ya hay una DEMO en curso |
+| `409` | Duplicado, DEMO en curso, otra persona controla la unidad o unidad reservada por un invitado |
 | `422` | Datos con formato inválido (tipo, rango o longitud) |
 | `503` | La base de datos no responde |
 
@@ -66,6 +69,10 @@ TAGS = [
     {"name": "Movimientos DEMO", "description": "Pasos de cada DEMO: comando, orden, duración y pausa en milisegundos. "
      "SP: sp_agregar_movimiento_demo · sp_obtener_movimientos_demo · sp_actualizar_movimiento_demo · sp_eliminar_movimiento_demo"},
     {"name": "Ejecución DEMO", "description": "Iniciar o cancelar una DEMO; los pasos se transmiten por WebSocket."},
+    {"name": "Autenticación", "description": "4.3 · Login/logout de Administrador y Usuario. Token opaco de 8 h (en RDS solo su SHA-256)."},
+    {"name": "Administración", "description": "4.3 · Solo ADMIN: dashboard, modelos, capacidades, unidades (baja lógica), clientes, asignaciones y auditoría."},
+    {"name": "Mis vehículos", "description": "4.3 · Comprador: `GET /vehiculos` ya devuelve solo sus unidades; aquí autoriza el soporte de la empresa."},
+    {"name": "Catálogo e Invitado", "description": "4.3 · Catálogo público y prueba temporal exclusiva sobre unidades de exhibición."},
     {"name": "Sistema", "description": "Comprobación rápida de que la API responde."},
 ]
 
