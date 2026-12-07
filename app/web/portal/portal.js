@@ -378,7 +378,7 @@ const C = [
   async verificar() {
     const c = []; const sr = await pedir('/portal/api/sistema'); const s = sr.json;
     c.push({ t: location.protocol === 'https:' ? 'Servido por HTTPS con certificado válido' : 'Servido por HTTP', ok: location.protocol === 'https:', det: location.host, porque: 'Si el certificado no fuera válido, el navegador mostraría una advertencia y no cargaría la página ni el WebSocket.' });
-    c.push({ t: /sslip\.io$/.test(location.hostname) ? 'Dominio público ligado a la IP elástica' : 'Dominio local', ok: /sslip\.io$/.test(location.hostname), det: location.hostname, porque: '13-218-5-111.sslip.io siempre resuelve a 13.218.5.111, la IP elástica de Server1, que no cambia al reiniciar.' });
+    c.push({ t: /sslip\.io$/.test(location.hostname) ? 'Dominio público ligado a la IP elástica' : 'Dominio local', ok: /sslip\.io$/.test(location.hostname), det: location.hostname, porque: '32-194-96-99.sslip.io siempre resuelve a 32.194.96.99, la IP elástica de Server1, que no cambia al reiniciar.' });
     if (s) {
       c.push({ t: `API en ${s.servidor} encendida desde hace ${(s.uptime_s / 3600).toFixed(1)} h`, ok: true, det: `${s.sistema} · proceso independiente de VS Code`, porque: 'El nombre del servidor es el de la instancia EC2 y el tiempo encendido lo cuenta el proceso de la API, que corre como tarea programada.', ev: ev(sr, j => ({ servidor: j.servidor, sistema: j.sistema, uptime_s: j.uptime_s, protocolo: j.protocolo, host: j.host })) });
       c.push({ t: 'Caddy recibe HTTPS y lo entrega a la API', ok: s.protocolo === 'https', det: `X-Forwarded-Proto: ${s.protocolo}`, porque: 'La API ve el encabezado que pone Caddy indicando que la petición original llegó cifrada.' });
@@ -388,10 +388,10 @@ const C = [
     return c;
   },
   pasos: [
-    { t: 'Muestra la instancia', donde: 'AWS → EC2 → Instancias', espera: 'Server1 "En ejecución", 3/3 comprobaciones e IP elástica 13.218.5.111.' },
+    { t: 'Muestra la instancia', donde: 'AWS → EC2 → Instancias', espera: 'Server1 "En ejecución", 3/3 comprobaciones e IP elástica 32.194.96.99.' },
     { t: 'Demuestra que no depende de VS Code', p: 'Cierra VS Code y recarga este portal en el celular.', espera: 'Todo sigue funcionando.' },
     { t: 'Muestra las tareas programadas', donde: 'Session Manager (PowerShell)', code: [['Estado', 'Get-ScheduledTask "API Vehiculo IoT", "Caddy HTTPS" | Select-Object TaskName, State']], espera: 'Las dos en Running y con disparador "Al iniciar el sistema".' },
-    { t: 'Muestra el certificado', donde: 'Navegador → clic en el candado → Certificado', espera: 'Emitido para 13-218-5-111.sslip.io por Let\'s Encrypt.' },
+    { t: 'Muestra el certificado', donde: 'Navegador → clic en el candado → Certificado', espera: 'Emitido para 32-194-96-99.sslip.io por Let\'s Encrypt.' },
     { t: 'Muestra los puertos', donde: 'EC2 → Grupos de seguridad → server1-sg → Reglas de entrada', espera: '443 y 80 (HTTPS y emisión del certificado) y 8000; RDS solo acepta al EC2.' },
   ],
 },

@@ -39,7 +39,7 @@ if (Test-Path .env) {
 $hostRds = (Get-Content .env | Where-Object { $_ -like 'DB_HOST=*' }) -replace '^DB_HOST=', ''
 $ok = (Test-NetConnection $hostRds -Port 3306 -WarningAction SilentlyContinue).TcpTestSucceeded
 if ($ok) { Write-Host '   RDS responde en el puerto 3306' -ForegroundColor Green }
-else { Write-Host '   AVISO: RDS no responde en 3306. Revisa la regla de rds-iot-sg (origen 13.218.5.111/32).' -ForegroundColor Red }
+else { Write-Host '   AVISO: RDS no responde en 3306. Revisa la regla de rds-iot-sg (origen 32.194.96.99/32).' -ForegroundColor Red }
 
 Write-Host '4/5 Firewall de Windows: puerto 8000' -ForegroundColor Yellow
 if (-not (Get-NetFirewallRule -DisplayName 'API Vehiculo IoT 8000' -ErrorAction SilentlyContinue)) {

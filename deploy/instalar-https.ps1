@@ -1,6 +1,6 @@
 # Habilita HTTPS/WSS para la API con Caddy (proxy inverso + certificado de Let's Encrypt automático).
 # Ejecutar en el EC2, PowerShell como administrador, desde la carpeta del proyecto:
-#   powershell -ExecutionPolicy Bypass -File deploy\instalar-https.ps1 -Dominio 13-218-5-111.sslip.io
+#   powershell -ExecutionPolicy Bypass -File deploy\instalar-https.ps1 -Dominio 32-194-96-99.sslip.io
 # Requisitos: la API corriendo en localhost:8000 y el Security Group con TCP 80 y 443 abiertos.
 param([Parameter(Mandatory = $true)][string]$Dominio)
 $ErrorActionPreference = 'Stop'

@@ -1,7 +1,7 @@
 """Pruebas reproducibles de la práctica 4.3 (autorización, aislamiento, demos, invitados y WSS).
 
 Uso:  python pruebas/pruebas_43.py <URL_API> <correo_admin> <password_admin>
-      p. ej. python pruebas/pruebas_43.py https://13-218-5-111.sslip.io admin@excavadora.iot XXXXX
+      p. ej. python pruebas/pruebas_43.py https://32-194-96-99.sslip.io admin@excavadora.iot XXXXX
 
 Crea datos con prefijo PRUEBA-<hora> (modelo, dos unidades, dos compradores, una DEMO privada) y deja la
 unidad de exhibición libre al terminar. No borra registros: las unidades de prueba quedan en baja lógica.
