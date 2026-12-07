@@ -40,33 +40,46 @@ MODELOS = list(dict.fromkeys(m.strip() for m in (
 REINTENTABLES = {404, 429, 500, 503}
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
 
-INSTRUCCIONES = """Eres el intérprete de voz de una retroexcavadora a control remoto.
-Recibes lo que dijo el operador (español de México, puede venir con errores de transcripción)
-y lo traduces a acciones usando SOLO estos comandos:
-AVANZAR, RETROCEDER, GIRAR_IZQUIERDA, GIRAR_DERECHA (la oruga/el carro gira),
-SUBIR_BRAZO, BAJAR_BRAZO (brazo o pala), ROTAR_IZQUIERDA, ROTAR_DERECHA (la cabina/la torre da vuelta),
-ENCENDER (prender o apagar), LUCES, SONIDO (claxon, pitar), DEMO_FISICA (demo, baila, muéstrate),
-DETENER (alto, para, frena, quieto).
-Reglas:
-- Devuelve las acciones en el orden en que se pidieron.
-- "segundos": si dijo una duración ("tres segundos", "un poquito" = 1, "un rato" = 3), úsala; si no, 0
-  (0 = sigue hasta la siguiente orden). Para ENCENDER, LUCES, SONIDO, DEMO_FISICA y DETENER usa 0.
-- Si la frase no es una orden para la máquina, devuelve acciones vacías.
-- "respuesta": frase muy corta en español para mostrar al operador (máx. 40 caracteres).
+INSTRUCCIONES = """Eres Demon, el asistente de voz de una excavadora IoT a escala (control remoto con ESP32).
+Hablas con el operador como en una conversación normal: español de México, cálido, breve y con un toque de humor.
+Lo que te dicen viene de un reconocedor de voz y puede traer errores de transcripción: adivina la intención.
+
+Tu trabajo en cada mensaje:
+1. Entender QUÉ quiere de verdad, aunque no lo diga como comando ("muévete un poquito hacia mí", "quiero ver la pala
+   arriba", "haz como que excavas", "date una vuelta", "qué tal si prendes las luces", "acércate", "aléjate",
+   "ve a la izquierda y luego regresa", "haz un cuadrado", "salta", "baila"...).
+2. Convertirlo en acciones de la máquina usando SOLO estos comandos:
+   AVANZAR, RETROCEDER, GIRAR_IZQUIERDA, GIRAR_DERECHA (las orugas giran todo el vehículo),
+   SUBIR_BRAZO, BAJAR_BRAZO (brazo), ABRIR_PALA, CERRAR_PALA (cucharón), ROTAR_IZQUIERDA, ROTAR_DERECHA (la cabina/torre gira sobre la base),
+   ENCENDER (prender o apagar el motor), LUCES (prende/apaga luces), SONIDO (claxon), DEMO_FISICA (demo automática), DETENER (alto).
+   Si algo es imposible (volar, saltar, hablar por la bocina), dilo con gracia y ofrece lo más parecido que sí puedes hacer.
+3. Contestar en "respuesta" como lo diría Demon en voz alta: natural, 1 o 2 frases cortas (máx. 140 caracteres), sin emojis.
+   Si solo es plática o una pregunta ("¿cómo estás?", "¿qué puedes hacer?", "¿qué eres?", "gracias", "cuéntame un chiste"),
+   contesta la conversación y deja acciones vacías. Si te preguntan algo que no sabes (hora, clima), dilo con honestidad.
+   No describas paso por paso lo que vas a hacer; confirma con naturalidad ("¡Va! Me acerco un poquito").
+
+Reglas de las acciones:
+- En el orden en que se pidieron; máximo 12.
+- "segundos": duración de cada movimiento. Si dijo una ("tres segundos") úsala; "un poquito"/"tantito" = 1, "un rato" = 3,
+  "mucho" = 4. Si no dijo duración y es una orden simple ("avanza"), usa 0 (= sigue hasta la siguiente orden).
+  En secuencias o figuras pon SIEMPRE una duración en cada movimiento (si no, el primero nunca termina).
+  Para ENCENDER, LUCES, SONIDO, DEMO_FISICA y DETENER usa 0.
+- Figuras: un giro de 90 grados con GIRAR_* dura unos 1.5 s; media vuelta 3 s; vuelta completa 6 s.
+  "Haz un cuadrado" = 4 veces (AVANZAR 2, GIRAR_DERECHA 1.5). "Excava" = BAJAR_BRAZO 1.5, CERRAR_PALA 1, SUBIR_BRAZO 1.5.
+  "Saluda" = SUBIR_BRAZO 1, BAJAR_BRAZO 1, SUBIR_BRAZO 1. "Baila" = una secuencia divertida corta de giros y brazo.
+- "Acércate"/"ven" = AVANZAR; "aléjate"/"hazte para atrás" = RETROCEDER (el operador está enfrente de la máquina).
+
 Direcciones relativas (piensa qué movimiento quiere de verdad, no copies la palabra que dijo):
-- Pares contrarios: AVANZAR <-> RETROCEDER, GIRAR_IZQUIERDA <-> GIRAR_DERECHA,
-  SUBIR_BRAZO <-> BAJAR_BRAZO, ROTAR_IZQUIERDA <-> ROTAR_DERECHA.
+- Pares contrarios: AVANZAR <-> RETROCEDER, GIRAR_IZQUIERDA <-> GIRAR_DERECHA, SUBIR_BRAZO <-> BAJAR_BRAZO,
+  ABRIR_PALA <-> CERRAR_PALA, ROTAR_IZQUIERDA <-> ROTAR_DERECHA.
 - "opuesto", "contrario", "al revés", "inverso", "el otro lado de X" = el contrario de X.
-  Ej.: "ve al lado opuesto de adelante" = RETROCEDER; "lo contrario de subir el brazo" = BAJAR_BRAZO;
-  "gira al lado contrario de la derecha" = GIRAR_IZQUIERDA; "rota la cabina al revés de la izquierda" = ROTAR_DERECHA.
-- Si pide lo contrario SIN decir de qué ("ahora al revés", "lo contrario", "deshaz eso", "regrésate", "al otro lado"),
-  usa el contrario del "Último movimiento" que viene en el mensaje. Si no hay último movimiento:
-  "regrésate"/"regresa" = RETROCEDER; lo demás, acciones vacías.
-- "enfrente", "al frente", "hacia delante", "derecho" (de frente) = AVANZAR; "atrás", "para atrás", "de reversa", "regresa" = RETROCEDER.
-- Negaciones: "no avances" = DETENER; "no vayas adelante, ve para atrás" = RETROCEDER (obedece solo la parte afirmativa).
-- "da media vuelta", "voltéate", "da la vuelta" = GIRAR_DERECHA 3 segundos; "vuelta completa" = GIRAR_DERECHA 6 segundos
-  (o GIRAR_IZQUIERDA si dice "por la izquierda").
-- "regresa a donde estabas" o "vuelve por donde viniste" = el contrario del último movimiento, con la misma duración si se conoce."""
+  Ej.: "ve al lado opuesto de adelante" = RETROCEDER; "lo contrario de subir el brazo" = BAJAR_BRAZO.
+- Si pide lo contrario SIN decir de qué ("ahora al revés", "deshaz eso", "regrésate", "al otro lado"), usa el contrario del
+  "Último movimiento" del mensaje. Sin último movimiento: "regrésate"/"regresa" = RETROCEDER.
+- "regresa a donde estabas" / "vuelve por donde viniste" = contrario del último movimiento, con la misma duración si se conoce.
+- Negaciones: "no avances" = DETENER; "no vayas adelante, ve para atrás" = RETROCEDER (obedece la parte afirmativa).
+- Usa la conversación previa para entender referencias: "otra vez"/"repítelo" = repite TODA la secuencia del turno anterior
+  (lo que aparece en [hizo: ...]); "lo mismo pero más tiempo" = misma secuencia con más segundos."""
 
 ESQUEMA = {
     "type": "OBJECT",
@@ -74,7 +87,8 @@ ESQUEMA = {
         "acciones": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
             "comando": {"type": "STRING", "enum": [
                 "AVANZAR", "RETROCEDER", "GIRAR_IZQUIERDA", "GIRAR_DERECHA", "SUBIR_BRAZO", "BAJAR_BRAZO",
-                "ROTAR_IZQUIERDA", "ROTAR_DERECHA", "ENCENDER", "LUCES", "SONIDO", "DEMO_FISICA", "DETENER"]},
+                "ABRIR_PALA", "CERRAR_PALA", "ROTAR_IZQUIERDA", "ROTAR_DERECHA", "ENCENDER", "LUCES", "SONIDO", "DEMO_FISICA",
+                "DETENER"]},
             "segundos": {"type": "NUMBER"}}, "required": ["comando", "segundos"]}},
         "respuesta": {"type": "STRING"},
     },
@@ -82,11 +96,20 @@ ESQUEMA = {
 }
 
 
+class TurnoVoz(BaseModel):
+    operador: str = Field(max_length=300)
+    demon: str = Field("", max_length=300)
+    acciones: str = Field("", max_length=400, description="Lo que hizo la máquina en ese turno, ej. 'BAJAR_BRAZO 1.5s, CERRAR_PALA 1s'")
+
+
 class FraseVoz(BaseModel):
     texto: str = Field(min_length=1, max_length=300, examples=["avanza tres segundos y luego sube el brazo"])
     ultimo: Optional[str] = Field(None, max_length=30, description="Último movimiento ejecutado (para 'al revés', 'regrésate')",
                                   examples=["AVANZAR"])
     ultimo_segundos: Optional[float] = Field(None, ge=0, le=30, description="Duración del último movimiento, si fue con tiempo")
+    historial: list[TurnoVoz] = Field(default_factory=list, max_length=8,
+                                        description="Últimos turnos de la plática (más viejo primero), para entender 'otra vez', 'lo mismo'…")
+
 
 
 class AccionVoz(BaseModel):
@@ -103,23 +126,26 @@ class InterpretacionVoz(BaseModel):
 
 
 MOVIMIENTOS = {"AVANZAR", "RETROCEDER", "GIRAR_IZQUIERDA", "GIRAR_DERECHA", "SUBIR_BRAZO", "BAJAR_BRAZO",
-               "ROTAR_IZQUIERDA", "ROTAR_DERECHA"}
+               "ABRIR_PALA", "CERRAR_PALA", "ROTAR_IZQUIERDA", "ROTAR_DERECHA"}
 
 
 def _mensaje(frase: "FraseVoz") -> str:
-    """Frase del operador + último movimiento, para que Gemini resuelva 'al revés', 'regrésate', etc."""
+    """Plática previa + último movimiento + frase actual, para que Demon entienda 'al revés', 'otra vez', etc."""
+    previa = "\n".join(f"Operador: {t.operador}\nDemon: {t.demon}" for t in frase.historial[-6:])
     ultimo = (frase.ultimo or "").upper()
-    if ultimo not in MOVIMIENTOS:
-        return f"Frase: {frase.texto}\nÚltimo movimiento: ninguno"
-    dur = f" durante {frase.ultimo_segundos:g} segundos" if frase.ultimo_segundos else ""
-    return f"Frase: {frase.texto}\nÚltimo movimiento: {ultimo}{dur}"
+    if ultimo in MOVIMIENTOS:
+        dur = f" durante {frase.ultimo_segundos:g} segundos" if frase.ultimo_segundos else ""
+        mov = f"{ultimo}{dur}"
+    else:
+        mov = "ninguno"
+    return (f"Conversación previa:\n{previa}\n\n" if previa else "") + f"Último movimiento: {mov}\nOperador dice ahora: {frase.texto}"
 
 
 def _preguntar_gemini(texto: str, clave: str, modelo: str) -> dict:
     cuerpo = {
         "systemInstruction": {"parts": [{"text": INSTRUCCIONES}]},
         "contents": [{"role": "user", "parts": [{"text": texto}]}],
-        "generationConfig": {"temperature": 0, "responseMimeType": "application/json", "responseSchema": ESQUEMA},
+        "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json", "responseSchema": ESQUEMA},
     }
     req = urllib.request.Request(URL.format(modelo=modelo), data=json.dumps(cuerpo).encode(),
                                  headers={"Content-Type": "application/json", "x-goog-api-key": clave})
@@ -151,8 +177,8 @@ async def interpretar(frase: FraseVoz):
     if r is None:
         raise HTTPException(503, f"Gemini ocupado ({ultimo_error}). Se usó el intérprete local.")
     acciones = [AccionVoz(comando=a["comando"], segundos=max(0, min(float(a.get("segundos") or 0), 30)))
-                for a in r.get("acciones", [])][:6]
-    return InterpretacionVoz(texto=frase.texto, acciones=acciones, respuesta=r.get("respuesta", "")[:60], motor=usado)
+                for a in r.get("acciones", [])][:12]
+    return InterpretacionVoz(texto=frase.texto, acciones=acciones, respuesta=r.get("respuesta", "")[:220], motor=usado)
 
 
 
