@@ -52,7 +52,21 @@ Reglas:
 - "segundos": si dijo una duración ("tres segundos", "un poquito" = 1, "un rato" = 3), úsala; si no, 0
   (0 = sigue hasta la siguiente orden). Para ENCENDER, LUCES, SONIDO, DEMO_FISICA y DETENER usa 0.
 - Si la frase no es una orden para la máquina, devuelve acciones vacías.
-- "respuesta": frase muy corta en español para mostrar al operador (máx. 40 caracteres)."""
+- "respuesta": frase muy corta en español para mostrar al operador (máx. 40 caracteres).
+Direcciones relativas (piensa qué movimiento quiere de verdad, no copies la palabra que dijo):
+- Pares contrarios: AVANZAR <-> RETROCEDER, GIRAR_IZQUIERDA <-> GIRAR_DERECHA,
+  SUBIR_BRAZO <-> BAJAR_BRAZO, ROTAR_IZQUIERDA <-> ROTAR_DERECHA.
+- "opuesto", "contrario", "al revés", "inverso", "el otro lado de X" = el contrario de X.
+  Ej.: "ve al lado opuesto de adelante" = RETROCEDER; "lo contrario de subir el brazo" = BAJAR_BRAZO;
+  "gira al lado contrario de la derecha" = GIRAR_IZQUIERDA; "rota la cabina al revés de la izquierda" = ROTAR_DERECHA.
+- Si pide lo contrario SIN decir de qué ("ahora al revés", "lo contrario", "deshaz eso", "regrésate", "al otro lado"),
+  usa el contrario del "Último movimiento" que viene en el mensaje. Si no hay último movimiento:
+  "regrésate"/"regresa" = RETROCEDER; lo demás, acciones vacías.
+- "enfrente", "al frente", "hacia delante", "derecho" (de frente) = AVANZAR; "atrás", "para atrás", "de reversa", "regresa" = RETROCEDER.
+- Negaciones: "no avances" = DETENER; "no vayas adelante, ve para atrás" = RETROCEDER (obedece solo la parte afirmativa).
+- "da media vuelta", "voltéate", "da la vuelta" = GIRAR_DERECHA 3 segundos; "vuelta completa" = GIRAR_DERECHA 6 segundos
+  (o GIRAR_IZQUIERDA si dice "por la izquierda").
+- "regresa a donde estabas" o "vuelve por donde viniste" = el contrario del último movimiento, con la misma duración si se conoce."""
 
 ESQUEMA = {
     "type": "OBJECT",
@@ -70,6 +84,9 @@ ESQUEMA = {
 
 class FraseVoz(BaseModel):
     texto: str = Field(min_length=1, max_length=300, examples=["avanza tres segundos y luego sube el brazo"])
+    ultimo: Optional[str] = Field(None, max_length=30, description="Último movimiento ejecutado (para 'al revés', 'regrésate')",
+                                  examples=["AVANZAR"])
+    ultimo_segundos: Optional[float] = Field(None, ge=0, le=30, description="Duración del último movimiento, si fue con tiempo")
 
 
 class AccionVoz(BaseModel):
@@ -83,6 +100,19 @@ class InterpretacionVoz(BaseModel):
     respuesta: str
     motor: str
     detalle: Optional[str] = None
+
+
+MOVIMIENTOS = {"AVANZAR", "RETROCEDER", "GIRAR_IZQUIERDA", "GIRAR_DERECHA", "SUBIR_BRAZO", "BAJAR_BRAZO",
+               "ROTAR_IZQUIERDA", "ROTAR_DERECHA"}
+
+
+def _mensaje(frase: "FraseVoz") -> str:
+    """Frase del operador + último movimiento, para que Gemini resuelva 'al revés', 'regrésate', etc."""
+    ultimo = (frase.ultimo or "").upper()
+    if ultimo not in MOVIMIENTOS:
+        return f"Frase: {frase.texto}\nÚltimo movimiento: ninguno"
+    dur = f" durante {frase.ultimo_segundos:g} segundos" if frase.ultimo_segundos else ""
+    return f"Frase: {frase.texto}\nÚltimo movimiento: {ultimo}{dur}"
 
 
 def _preguntar_gemini(texto: str, clave: str, modelo: str) -> dict:
@@ -109,7 +139,7 @@ async def interpretar(frase: FraseVoz):
     r, usado, ultimo_error = None, "", ""
     for modelo in MODELOS:
         try:
-            r = await asyncio.to_thread(_preguntar_gemini, frase.texto, clave, modelo)
+            r = await asyncio.to_thread(_preguntar_gemini, _mensaje(frase), clave, modelo)
             usado = modelo
             break
         except urllib.error.HTTPError as ex:
