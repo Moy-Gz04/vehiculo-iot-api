@@ -9,6 +9,7 @@ import base64
 import hashlib
 import io
 import json
+import time
 import wave
 import os
 import re
@@ -35,9 +36,12 @@ except ImportError:
 # Primero el modelo del .env; si está saturado (503/429) o no existe (404), prueba los siguientes.
 MODELOS = list(dict.fromkeys(m.strip() for m in (
     os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite") + "," +
-    os.getenv("GEMINI_MODELOS_RESPALDO", "gemini-3.8-flash,gemini-3.6-flash,gemini-3.1-flash-lite,gemini-flash-lite-latest,gemini-flash-latest")
+    os.getenv("GEMINI_MODELOS_RESPALDO", "gemini-flash-lite-latest,gemini-3.1-flash-lite,gemini-3.6-flash,gemini-3.8-flash")
 ).split(",") if m.strip()))
 REINTENTABLES = {404, 429, 500, 503}
+# Los modelos ligeros responden en 1-4 s; si Google satura uno (503/429) se pasa al siguiente sin esperar de más.
+TIEMPO_MODELO_S = 6
+PRESUPUESTO_S = 15          # tope total para contestar: después se usa el intérprete de la página
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
 
 INSTRUCCIONES = """Eres Demon, el asistente de voz de una excavadora IoT a escala (control remoto con ESP32).
@@ -168,7 +172,7 @@ def _preguntar_gemini(texto: str, clave: str, modelo: str) -> dict:
     }
     req = urllib.request.Request(URL.format(modelo=modelo), data=json.dumps(cuerpo).encode(),
                                  headers={"Content-Type": "application/json", "x-goog-api-key": clave})
-    with urllib.request.urlopen(req, timeout=8, context=CONTEXTO_SSL) as r:
+    with urllib.request.urlopen(req, timeout=TIEMPO_MODELO_S, context=CONTEXTO_SSL) as r:
         datos = json.load(r)
     return json.loads(datos["candidates"][0]["content"]["parts"][0]["text"])
 
@@ -182,7 +186,10 @@ async def interpretar(frase: FraseVoz):
     if not clave:
         raise HTTPException(503, "Falta GEMINI_API_KEY en el .env del servidor")
     r, usado, ultimo_error = None, "", ""
+    inicio = time.monotonic()
     for modelo in MODELOS:
+        if time.monotonic() - inicio > PRESUPUESTO_S - TIEMPO_MODELO_S:
+            break
         try:
             r = await asyncio.to_thread(_preguntar_gemini, _mensaje(frase), clave, modelo)
             usado = modelo
@@ -197,6 +204,10 @@ async def interpretar(frase: FraseVoz):
         raise HTTPException(503, f"Gemini ocupado ({ultimo_error}). Se usó el intérprete local.")
     acciones = [AccionVoz(comando=a["comando"], segundos=max(0, min(float(a.get("segundos") or 0), 30)))
                 for a in r.get("acciones", [])][:12]
+    if len(acciones) > 1:   # en una secuencia cada movimiento necesita duración, o el siguiente lo pisa al instante
+        for a in acciones:
+            if a.segundos == 0 and a.comando in MOVIMIENTOS:
+                a.segundos = 1.5 if a.comando.startswith(("GIRAR", "ROTAR")) else 2
     return InterpretacionVoz(texto=frase.texto, acciones=acciones, respuesta=r.get("respuesta", "")[:220], motor=usado)
 
 
