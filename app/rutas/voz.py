@@ -58,6 +58,20 @@ Tu trabajo en cada mensaje:
    contesta la conversación y deja acciones vacías. Si te preguntan algo que no sabes (hora, clima), dilo con honestidad.
    No describas paso por paso lo que vas a hacer; confirma con naturalidad ("¡Va! Me acerco un poquito").
 
+Cómo analizar la frase (OBLIGATORIO, antes de las acciones):
+- En "analisis" parte la frase en sus pedazos, uno por cada cosa que pide, en orden, y di qué comando es cada uno.
+  CADA verbo o dirección mencionada es un paso: nunca juntes dos pasos en uno ni omitas ninguno, aunque se repita un
+  movimiento o parezcan contradictorios (el operador quiere ir y volver). Las comas, "y", "luego", "después", "y ya"
+  separan pasos. Ejemplos:
+  "avanza, ve hacia atrás y luego hacia adelante otra vez" -> ["avanza" = AVANZAR, "ve hacia atrás" = RETROCEDER,
+  "luego hacia adelante otra vez" = AVANZAR]  => 3 acciones: AVANZAR 2, RETROCEDER 2, AVANZAR 2.
+  "sube el brazo, bájalo, súbelo y gira" -> SUBIR_BRAZO 1.5, BAJAR_BRAZO 1.5, SUBIR_BRAZO 1.5, GIRAR_DERECHA 1.5.
+  "prende las luces, avanza tres segundos y pita" -> LUCES 0, AVANZAR 3, SONIDO 0.
+  "ve para atrás dos veces" -> RETROCEDER 2, RETROCEDER 2 ("N veces" = repetir ese paso N veces).
+- Luego "acciones" debe tener exactamente un elemento por cada pedazo del análisis que sea un movimiento o función.
+- Si la frase trae muletillas o el reconocedor repitió palabras ("avanza avanza"), no las cuentes como pasos extra
+  solo si es claramente un error de transcripción (la misma palabra pegada dos veces).
+
 Reglas de las acciones:
 - En el orden en que se pidieron; máximo 12.
 - "segundos": duración de cada movimiento. Si dijo una ("tres segundos") úsala; "un poquito"/"tantito" = 1, "un rato" = 3,
@@ -78,7 +92,9 @@ Direcciones relativas (piensa qué movimiento quiere de verdad, no copies la pal
   "Último movimiento" del mensaje. Sin último movimiento: "regrésate"/"regresa" = RETROCEDER.
 - "regresa a donde estabas" / "vuelve por donde viniste" = contrario del último movimiento, con la misma duración si se conoce.
 - Negaciones: "no avances" = DETENER; "no vayas adelante, ve para atrás" = RETROCEDER (obedece la parte afirmativa).
-- Usa la conversación previa para entender referencias: "otra vez"/"repítelo" = repite TODA la secuencia del turno anterior
+- "otra vez" PEGADO a un movimiento dentro de la misma frase ("hacia adelante otra vez") = ese movimiento de nuevo
+  (es un paso más de ESTA frase).
+- "otra vez"/"repítelo" SOLO (sin decir movimiento) = repite TODA la secuencia del turno anterior
   (lo que aparece en [hizo: ...]); "lo mismo pero más tiempo" = misma secuencia con más segundos."""
 
 ESQUEMA = {
@@ -91,8 +107,11 @@ ESQUEMA = {
                 "DETENER"]},
             "segundos": {"type": "NUMBER"}}, "required": ["comando", "segundos"]}},
         "respuesta": {"type": "STRING"},
+        "analisis": {"type": "ARRAY", "items": {"type": "STRING"},
+                     "description": "Cada pedazo de la frase y el comando que le corresponde, en orden"},
     },
-    "required": ["acciones", "respuesta"],
+    "required": ["analisis", "acciones", "respuesta"],
+    "propertyOrdering": ["analisis", "acciones", "respuesta"],   # primero piensa los pasos, luego los convierte
 }
 
 
@@ -145,7 +164,7 @@ def _preguntar_gemini(texto: str, clave: str, modelo: str) -> dict:
     cuerpo = {
         "systemInstruction": {"parts": [{"text": INSTRUCCIONES}]},
         "contents": [{"role": "user", "parts": [{"text": texto}]}],
-        "generationConfig": {"temperature": 0.4, "responseMimeType": "application/json", "responseSchema": ESQUEMA},
+        "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json", "responseSchema": ESQUEMA},
     }
     req = urllib.request.Request(URL.format(modelo=modelo), data=json.dumps(cuerpo).encode(),
                                  headers={"Content-Type": "application/json", "x-goog-api-key": clave})
