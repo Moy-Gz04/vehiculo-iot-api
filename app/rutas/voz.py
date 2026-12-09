@@ -39,9 +39,9 @@ MODELOS = list(dict.fromkeys(m.strip() for m in (
     os.getenv("GEMINI_MODELOS_RESPALDO", "gemini-flash-lite-latest,gemini-3.1-flash-lite,gemini-3.6-flash,gemini-3.8-flash")
 ).split(",") if m.strip()))
 REINTENTABLES = {404, 429, 500, 503}
-# Los modelos ligeros responden en 1-4 s; si Google satura uno (503/429) se pasa al siguiente sin esperar de más.
-TIEMPO_MODELO_S = 6
-PRESUPUESTO_S = 15          # tope total para contestar: después se usa el intérprete de la página
+# Los modelos ligeros responden en 1-4 s, pero saturados pueden tardar 10 s o más: se les da margen antes de pasar al siguiente.
+TIEMPO_MODELO_S = 14
+PRESUPUESTO_S = 40          # tope total para contestar (la página espera 45 s): después se usa el intérprete de la página
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent"
 
 INSTRUCCIONES = """Eres Demon, el asistente de voz de una excavadora IoT a escala (control remoto con ESP32).
